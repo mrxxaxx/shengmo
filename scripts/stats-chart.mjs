@@ -1,8 +1,10 @@
 // 下载统计图：读 release-stats.mjs 记的 CSV，画一张 SVG 放进 README（像 star 历史图那样）。
-// 图上只写“下载”“日活”，不解释怎么算的。上面一行：截至哪天，右边两个大数字（下载、日活）。
+// 图上只写“下载”“日活”“月活”，不解释怎么算的。上面一行：截至哪天，右边三个大数字（下载、日活、这个月到现在的月活）。
 // 下面两张图背靠背，共用中间的时间轴，各有自己的纵轴（累计数越涨越大，放一起日活那条会被压平）：
 //   上（红，往上长）：下载 = 所有版本安装包的下载次数加起来（新装和自动更新都算），平滑曲线 + 渐变；
-//   下（蓝，往下长）：日活 = 所有版本 latest.json 的次数比前一天多了多少（自动检查一天最多一次，≈ 那天打开过的人），从第二天起才有。
+//   下（蓝，往下长）：日活 = 那天打开过声墨的人数，从第二天起才有。新版每天下载一次 day.txt，它比前一天多出来的就是日活；
+//     旧版没有这个，只能看 latest.json 多出来的（检查更新要隔满 24 小时，会少算）。两个取大的，大家都升级后就是 day.txt 的数。
+// 月活 = 所有版本 month.txt 这个月多出来的次数（新版每月下载一次），只显示数字。
 // 每个版本的发布日期（releases.csv，没有就用第一次出现在 CSV 的那天）在两张图上都标一条细线，版本号写在上面那张；
 // 发布日期在统计开始之前的不标。
 // 每天 0 点记的数算前一天的；同一天记了几次只用最后一次。亮色、暗色跟着 GitHub 的主题（SVG 里的 prefers-color-scheme）。
@@ -24,16 +26,17 @@ const byDay = new Map();
 const released = new Map();
 const byTime = new Map();
 for (const line of readFileSync(csv, "utf8").trim().split("\n").slice(1)) {
-  const [time, tag, checks, setup] = line.split(",");
+  // 旧的行没有 day、month 两列，当 0
+  const [time, tag, checks, setup, , pings = 0, month = 0] = line.split(",");
   if (!byTime.has(time)) byTime.set(time, new Map());
-  byTime.get(time).set(tag, { checks: +checks, setup: +setup });
+  byTime.get(time).set(tag, { checks: +checks, setup: +setup, pings: +pings, month: +month });
   if (!released.has(tag)) released.set(tag, dayOf(time));
 }
 const latest = new Map();
 for (const time of [...byTime.keys()].sort()) {
   for (const [tag, v] of byTime.get(time)) latest.set(tag, v);
   const sum = (k) => [...latest.values()].reduce((a, v) => a + v[k], 0);
-  byDay.set(dayOf(time), { checks: sum("checks"), fresh: sum("setup") });
+  byDay.set(dayOf(time), { checks: sum("checks"), fresh: sum("setup"), pings: sum("pings"), month: sum("month") });
 }
 // 有 releases.csv 就用真实的发布日期（开始统计前发布的版本不会都挤在第一天）
 const pubFile = join(dirname(csv), "releases.csv");
@@ -55,13 +58,17 @@ for (let i = 0; i < raw.length; i++) {
     for (let k = 1; k < gap; k++) {
       const t = k / gap;
       const day = new Date((dayNum(a.day) + k) * 864e5).toISOString().slice(0, 10);
-      days.push({ day, checks: Math.round(a.checks + (b.checks - a.checks) * t), fresh: Math.round(a.fresh + (b.fresh - a.fresh) * t) });
+      const at = (k) => Math.round(a[k] + (b[k] - a[k]) * t);
+      days.push({ day, checks: at("checks"), fresh: at("fresh"), pings: at("pings"), month: at("month") });
     }
   }
   days.push(raw[i]);
 }
 const n = days.length;
-const daily = days.map((d, i) => (i ? Math.max(0, d.checks - days[i - 1].checks) : null));
+const daily = days.map((d, i) => (i ? Math.max(0, d.checks - days[i - 1].checks, d.pings - days[i - 1].pings) : null));
+// 这个月到现在的月活：最后一天的 month.txt 累计减去上个月最后一天的（没有就减 0：开始统计前没人下过）
+const thisMonth = n ? days[n - 1].day.slice(0, 7) : "";
+const monthly = n ? days[n - 1].month - (days.findLast((d) => d.day.slice(0, 7) < thisMonth)?.month ?? 0) : 0;
 
 const W = 840;
 const H = 404;
@@ -115,8 +122,9 @@ const lastDaily = n > 1 ? daily[n - 1] : null;
 body += `<text x="${L - 24}" y="54" class="title">${n ? `截至 ${md(days[n - 1].day)}` : ""}</text>`;
 const kpi = (rx, label, value) =>
   `<text x="${rx}" y="34" class="t3" text-anchor="end">${esc(label)}</text><text x="${rx}" y="66" class="hero" text-anchor="end">${esc(value)}</text>`;
-body += kpi(R, "日活", lastDaily === null ? "—" : fmt(lastDaily));
-body += kpi(R - 160, "下载", fmt(total));
+body += kpi(R, "月活", monthly ? fmt(monthly) : "—");
+body += kpi(R - 140, "日活", lastDaily === null ? "—" : fmt(lastDaily));
+body += kpi(R - 280, "下载", fmt(total));
 
 // 发版的位置（只有一天时不标：线会穿过唯一的点）
 const marks = [];

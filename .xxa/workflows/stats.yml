@@ -1,0 +1,45 @@
+# 下载统计：每天北京时间 0 点读一次 GitHub 上公开仓库各版本的下载次数（scripts/release-stats.mjs），
+# 追加到 stats/downloads.csv（GitHub 只给累计数，按天记下来才看得出趋势），再画一张图 stats/downloads.svg，README 用相对路径引用它。
+# 在 Gitea 上跑、提交到 Gitea，Gitea 的推送镜像再同步到 GitHub 和 GitCode（那两边只是镜像，不在上面直接改，会被强推覆盖）。
+# 放在 .xxa/workflows：只有我们的 Gitea 认这个目录（app.ini 的 [actions] WORKFLOW_DIRS），推到 GitHub、GitCode 都不会跑。
+# 读 GitHub 的公开数据不用令牌（一天一次请求，远够不着匿名的频率限制）。也可以在 Actions 页面手动运行。
+# 机器到点没开：任务排队等 runner 上线再跑，错过的几天不补，画图时按前后两次记录插值。
+
+name: stats
+
+on:
+  schedule:
+    # UTC 16 点 = 北京时间 0 点
+    - cron: "0 16 * * *"
+  workflow_dispatch:
+
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    steps:
+      # 要 pull --rebase，拿完整历史（仓库很小）
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 统计
+        env:
+          # 别把 Gitea 自己的令牌带去 GitHub（会被当成无效令牌拒绝），匿名读
+          GITHUB_TOKEN: ""
+        run: |
+          node scripts/release-stats.mjs --csv stats/downloads.csv
+          node scripts/stats-chart.mjs stats/downloads.csv stats/downloads.svg
+
+      - name: 提交
+        run: |
+          git config user.name "stats-bot"
+          git config user.email "stats-bot@noreply.localhost"
+          git add stats
+          git commit -q -m "统计 $(TZ=Asia/Shanghai date +%F)"
+          # 统计期间有人改了 main（比如更新打赏名单），接在它后面再推
+          git pull -q --rebase origin main
+          git push -q origin HEAD:main

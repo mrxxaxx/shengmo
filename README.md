@@ -15,10 +15,10 @@
 
 ## 下载
 
-到 [Releases](../../releases/latest) 下载最新版：
+下载最新版：中国大陆到 [GitCode](https://gitcode.com/mrxxaxx/shengmo/releases/latest)，其他地区到 [GitHub](https://github.com/mrxxaxx/shengmo/releases/latest)。
 
 - **Windows**：`ShengMo_版本号_x64-setup.exe`，双击安装
-- **macOS（Apple 芯片）**：`声墨_版本号_aarch64.dmg`，打开后把「声墨」拖进「应用程序」
+- **macOS（Apple 芯片）**：`ShengMo_版本号_aarch64.dmg`，打开后把「声墨」拖进「应用程序」
 
 第一次打开时会提示下载基础模型（约 3 GB），下好就能用。以后有新版本，软件里会提示更新。
 
@@ -37,7 +37,7 @@
 
 ## 下载统计
 
-![下载统计](https://raw.githubusercontent.com/mrxxaxx/shengmo/stats/downloads.svg)
+![下载统计](stats/downloads.svg)
 
 ## 关于模型
 
